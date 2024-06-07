@@ -1,5 +1,5 @@
 # hpstomo
-A high-performance code for evaluating stereotomography
+A high-performance code for evaluating stereotomography.
 
 ## Table of contents
 1. [Overview](#overview)
