@@ -27,7 +27,7 @@ stereotomography, Geophysical Prospecting 70 (3) (2022) 502–524. DOI: https://
 
 Specifically, a more detailed description of *hpstomo* implementation can be found in:
 
-- T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available on https://www.to-be-defined
+- L. Freire, R. Lopes, H. Chauris, T. Barros, *hpstomo*: A high-performance software for stereotomography. Available on https://www.to-be-defined
 
 In summary, to run *hpstomo* the user must provide three input files in binary format: 
 
@@ -223,7 +223,7 @@ The following folders are created regardless of whether `flag_debug_files = 1` o
 ## 6. Example
 
 We provide the data necessary to reproduce the example illustrated in the article:
-- T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available at: https://www.to-be-defined
+- L. Freire, R. Lopes, H. Chauris, T. Barros, *hpstomo*: A high-performance software for stereotomography. Available at: https://www.to-be-defined
 
 These data are available at:
 - Barros, Tiago (2024), “Dataset for running hpstomo ”, Mendeley Data, V1, doi: 10.17632/b36m3sfrzj.1
