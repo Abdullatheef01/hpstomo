@@ -240,7 +240,7 @@ Copyright (c) 2024 Universidade Federal do Rio Grande do Norte (UFRN), Natal.
 
 We expect that all publications describing  work using this software, or all commercial products using it, quote the article:
 
-- T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available on https://www.to-be-defined
+- L. Freire, R. Lopes, H. Chauris, T. Barros, *hpstomo*: A high-performance software for stereotomography. Available on https://www.to-be-defined
 
 <div id='refs'/>
 
