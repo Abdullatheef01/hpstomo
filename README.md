@@ -1,5 +1,4 @@
 # hpstomo
-A high-performance code for evaluating stereotomography.
 
 ## Table of contents
 1. [Overview](#overview)
@@ -23,11 +22,12 @@ More information regarding theorectical aspects of stereotomography can be found
 - T. Barros, Contributions to the initialization of seismic slope tomography. Unicamp. PhD Thesis. DOI: https://doi.org/10.47749/T/UNICAMP.2018.993689
 - T. Barros, R. Lopes, H. Chauris, Towards a more robust input for
 stereotomography, Geophysical Prospecting 70 (3) (2022) 502–524. DOI: https://doi.org/10.1111/1365-2478.13181
+- Massive parallelization and scalability analysis of seismic stereotomography based on MPI+OpenMP hybrid programming model. Available on https://doi.org/10.21203/rs.3.rs-4688254/v1
 <!--  - T. Barros, R. Lopes, H. Chauris, Deriving stereotomography gradient: a step-by-step approach using ray-tracing and the adjoint-state method -->
 
-Specifically, a more detailed description of *hpstomo* implementation can be found in:
+<!-- Specifically, a more detailed description of *hpstomo* implementation can be found in:
 
-- L. Freire, R. Lopes, H. Chauris, T. Barros, *hpstomo*: A high-performance software for stereotomography. Available on https://www.to-be-defined
+ - T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available on https://www.to-be-defined -->
 
 In summary, to run *hpstomo* the user must provide three input files in binary format: 
 
@@ -70,15 +70,18 @@ Please note that the user must set *input=config.par* to provide the parameters 
 The operation of *hpstomo* is governed by a set of configuration parameters, which are specified in the file named *config.par*. The comprehensive list of these parameters is provided as follows.
 
 | <span> | | | |
-|----------------|---------------------|---------------------|------------------|
-| 1. npicks_r    | 9. iter_max_loc     | 17. pgtol           | 25. L_z          |
-| 2. nz          | 10. iter_max_joint  | 18. flag_reg        | 26. L_x          |
-| 3. nx          | 11. h               | 19. flag_eqmodel    | 27. indata_dir   |
-| 4. dz          | 12. lambda          | 20. flag_loc        | 28. infile       |
-| 5. dx          | 13. sigmaX          | 21. flag_joint      | 29. picksfile_r  |
-| 6. dg1         | 14. sigmaP          | 22. flag_debug_files| 30. modelfile_r  |
-| 7. dg2         | 15. sigmaT          | 23. v0              | 31. outdata_dir  |
-| 8. dt          | 16. factr           | 24. flag_smooth_grad|                  |
+|--------------------|------------------|----------------------|----------------------|
+| 1. npicks_r        | 12. lambda       | 23. t_down           | 34. L_z              |
+| 2. nz              | 13. sigmaX       | 24. t_up             | 35. L_x              |
+| 3. nx              | 14. sigmaZ       | 25. theta_down       | 36. indata_dir       |
+| 4. dz              | 15. sigmaPx      | 26. theta_up         | 37. infile           |
+| 5. dx              | 16. sigmaPz      | 27. flag_reg         | 38. picksfile_r      |
+| 6. dg1             | 17. sigmaT       | 28. flag_eqmodel     | 39. modelfile_r      |
+| 7. dg2             | 18. factr        | 29. flag_loc         | 40. outdata_dir      |
+| 8. dt              | 19. pgtol        | 30. flag_joint       |                      |
+| 9. iter_max_loc    | 20. flag_bounded | 31. flag_debug_files |                      |
+| 10. iter_max_joint | 21. v_down       | 32. v0               |                      |
+| 11. h              | 22. v_up         | 33. flag_smooth_grad |                      |
 | <span> | | | |
 
 The respective descriptions and default values of the input parameters are provided subsequently.
@@ -107,46 +110,66 @@ The respective descriptions and default values of the input parameters are provi
 
 12. `lambda`: Multiplication term of the regularization functions. Type: real. Default value: 0.05.
 
-13. `sigmaX`: Multiplicative factor applied to the picked positions, in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different [[1](#billette2003practical)]. Type: real. Default value: 1.0.
+13. `sigmaX`: Multiplicative factor applied to the picked positions (`x`), in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different [[1](#billette2003practical)]. Type: real. Default value: 1.0.
 
-14. `sigmaP`: Multiplicative factor applied to the picked slopes, in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different. Type: real. Default value: 1.0.
+14. `sigmaZ`: Multiplicative factor applied to the picked positions (`z`), in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different [[1](#billette2003practical)]. Type: real. Default value: 1.0.
 
-15. `sigmaT`: Multiplicative factor applied to the picked traveltimes, in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different. Type: real. Default value: 1.0.
+15. `sigmaPx`: Multiplicative factor applied to the picked slopes (`px`), in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different. Type: real. Default value: 1.0.
 
-16. `factr`: Parameter used to terminate the run of l-BFGS-B when the change in the objective function is sufficiently small [[2](#byrd1995limited)]. Typical values for `factr` in double precision and in a computer with $15$ digits of accuracy are: $\text{factr} = 1 \times 10^{12}$ for low accuracy; $\text{factr} = 1 \times 10^{7}$ for moderate accuracy and $\text{factr} = 1 \times 10^{1}$ for extremely high accuracy. Type: real. Default value: $1.0 \times 10^{7}$.
+16. `sigmaPz`: Multiplicative factor applied to the picked slopes (`pz`), in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different. Type: real. Default value: 1.0.
 
-17. `pgtol`: This is a built-in stopping test of l-BFGS-b based on the projection of the gradient onto the space tangent to the active bounds. The running program terminates when the infinity norm of the gradient becomes sufficiently small. It is advised by the authors to not set `pgtol` values smaller than the square root of the machine precision. Type: real. Default value: $1.0 \times 10^{-5}$.
+17. `sigmaT`: Multiplicative factor applied to the picked traveltimes, in stereotomography cost function. Used to balance the cost function when the amplitudes of the variables are significantly different. Type: real. Default value: 1.0.
 
-18. `flag_reg`: Flag used to select the type of regularization. ``flag_reg = 0`` selects no regularization; ``flag_reg = 1`` selects total variation regularization [[3](#esser2018total)]; and ``flag_reg = 2`` selects Tikhonov regularization [[4](#golub1997tikhonov)]. Type: integer. Default value: 0.
+18. `factr`: Parameter used to terminate the run of l-BFGS-B when the change in the objective function is sufficiently small [[2](#byrd1995limited)]. Typical values for `factr` in double precision and in a computer with $15$ digits of accuracy are: $\text{factr} = 1 \times 10^{12}$ for low accuracy; $\text{factr} = 1 \times 10^{7}$ for moderate accuracy and $\text{factr} = 1 \times 10^{1}$ for extremely high accuracy. Type: real. Default value: $1.0 \times 10^{7}$.
 
-19. `flag_eqmodel`: Flag used to select if the scatterer initial values used to form the initial stereotomography model will be loaded from an external file or evaluated internally, from the picked data provided in a different file. `flag_eqmodel=0` is used for loading the initial scatterer values from the file *modelfile.bin*. `flag_modelfile=1` is used for computing the initial scatterer values internally, from the picked data provided in the file *picksfile.bin*, using a constant velocity model, with the value obtained from the input parameter `v0`. Type: integer. Default value: 0.
+19. `pgtol`: This is a built-in stopping test of l-BFGS-b based on the projection of the gradient onto the space tangent to the active bounds. The running program terminates when the infinity norm of the gradient becomes sufficiently small. It is advised by the authors to not set `pgtol` values smaller than the square root of the machine precision. Type: real. Default value: $1.0 \times 10^{-5}$.
 
-20. `flag_loc`: Flag used to select the execution of the *localization* inversion stage. `flag_loc=1` selects localization, and `flag_loc=0` selects no localization. Type: integer. Default value: 1.
+20. `flag_bounded`: Flag used to select if the L-BFGS-b will run as bounded or unbounded optimization algorithm. ``flag_bounded = 0`` selects unbounded; ``flag_bounded = 1`` selects bounded. Type: integer. Default value: 1.
+Note 1: If the algorithm is set to run as bounded, the user must provide the lower and upper bounds for the velocity model by configuring the parameters `v_down` and `v_up`. The bounds for the model ray parameters are as follows: (1) For `x` and `z` coordinates, the program automatic evaluates the bounds from the sampling and number of points in each axis. (2) For time used for tracing source and receiver rays, the bounds must be passed by the user through the configuration parameters `t_down` and `t_up`. (3) For the slopes, the bounds are computed considering the angles passed by the user throgh the input parameters `theta_down` and `theta_up`. 
+Note 2: Running the stereotomography in the unbounded mode may lead to unrealistic ray parameters and velocities values. This may cause segmentation fault in the execution. It is strongly recommended to run the stereotomography in the bounded mode.
 
-21. `flag_joint`: Flag used to select the execution of the *joint inversion* stage. `flag_joint=1` selects joint inversion, and `flag_joint=0` selects no joint inversion. Type: integer. Default value: 1.
+21. `v_down`: Lower bound for the velocity values if L-BFGS-b is set to be bounded. This input is only used if ``flag_bounded = 1``. Type: real. Default value: 1.4.
 
-22. `flag_debug_files`: Flag used for selecting if the auxiliary debug files and sub-directories will be created. `flag_debug_file=1` sets the creation of these files and sub-directories. `flag_debug_file=0` only creates necessary files, such as the output velocity model. Note that `flag_debug_file=1` significantly decreases the performance of *hpstomo* due to the creation of several files containing the traced rays paths. Type: integer. Default value: 0.
+22. `v_up`: Upper bound for the velocity values if L-BFGS-b is set to be bounded. This input is only used if ``flag_bounded = 1``. Type: real. Default value: 4.0.
 
-23. `v0`: Velocity value, in kilometers per second, used to form the constant velocity model employed in the internal evaluation of the initial scatterer values. This parameter is only used when `flag_modelfile=0`. Type: real. Default value: 1.5.
+23. `t_down`: Lower bound for the time required for tracing source and receiver rays, in seconds. This input is only used if ``flag_bounded = 1``. Type: real. Default value: 0.0.
+
+24. `t_up`: Upper bound for the time required for tracing source and receiver rays, in seconds. This input is only used if ``flag_bounded = 1``. Type: real. Default value: 4.0.
+
+25. `theta_down`: Lower bound for the angle used to compute the slopes in the ray tracing. This value must be in the range $[0,\, 2]$, internally, the program multiplies this value by $\text{pi}$. This input is only used if ``flag_bounded = 1``. Type: real. Default value: 0.5.
+
+26. `theta_up`: Upper bound for the angle used to compute the slopes in the ray tracing. This value must be in the range $[0,\, 2]$, internally, the program multiplies this value by $\text{pi}$. This input is only used if ``flag_bounded = 1``. Type: real. Default value: 1.5.
+
+27. `flag_reg`: Flag used to select the type of regularization. ``flag_reg = 0`` selects no regularization; ``flag_reg = 1`` selects total variation regularization [[3](#esser2018total)]; and ``flag_reg = 2`` selects Tikhonov regularization [[4](#golub1997tikhonov)]. Type: integer. Default value: 0.
+
+28. `flag_eqmodel`: Flag used to select if the scatterer initial values used to form the initial stereotomography model will be loaded from an external file or evaluated internally, from the picked data provided in a different file. `flag_eqmodel=0` is used for loading the initial scatterer values from the file *modelfile.bin*. `flag_eqmodel=1` is used for computing the initial scatterer values internally, from the picked data provided in the file *picksfile.bin*, using a constant velocity model, with the value obtained from the input parameter `v0`. Type: integer. Default value: 0.
+
+29. `flag_loc`: Flag used to select the execution of the *localization* inversion stage. `flag_loc=1` selects localization, and `flag_loc=0` selects no localization. Type: integer. Default value: 1.
+
+30. `flag_joint`: Flag used to select the execution of the *joint inversion* stage. `flag_joint=1` selects joint inversion, and `flag_joint=0` selects no joint inversion. Type: integer. Default value: 1.
+
+31. `flag_debug_files`: Flag used for selecting if the auxiliary debug files and sub-directories will be created. `flag_debug_file=1` sets the creation of these files and sub-directories. `flag_debug_file=0` only creates necessary files, such as the output velocity model. Note that `flag_debug_file=1` significantly decreases the performance of *hpstomo* due to the creation of several files containing the traced rays paths. Type: integer. Default value: 0.
+
+32. `v0`: Velocity value, in kilometers per second, used to form the constant velocity model employed in the internal evaluation of the initial scatterer values. This parameter is only used when `flag_eqmodel=1`. Type: real. Default value: 1.5.
 
 
-24. `flag_smooth_grad`: Flag used to select the application of a Bessel smoothing filter [[5](#trinh2017bessel)] in the gradient of the B-Splines velocity coefficients. `flag_smooth_grad=1` selects the application of the filter, and `flag_smooth_grad=0` selects no application of the filter. Type: integer. Default value: 0.
+33. `flag_smooth_grad`: Flag used to select the application of a Bessel smoothing filter [[5](#trinh2017bessel)] in the gradient of the B-Splines velocity coefficients. `flag_smooth_grad=1` selects the application of the filter, and `flag_smooth_grad=0` selects no application of the filter. Type: integer. Default value: 0.
 
-25. `L_z`: Length of the Bessel smooth filter in terms of multiples of the B-Splines spacing in the $z$ dimension, *i.e.*, multiples of `dg1`. Only applicable if  `flag_smooth_grad=1`. Type: integer. Default value: 2.
+34. `L_z`: Length of the Bessel smooth filter in terms of multiples of the B-Splines spacing in the $z$ dimension, *i.e.*, multiples of `dg1`. Only applicable if  `flag_smooth_grad=1`. Type: integer. Default value: 2.
 
-26. `L_x`: Length of the Bessel smooth filter in terms of multiples of the B-Splines spacing in the $x$ dimension, *i.e.*, multiples of `dg2`. Only applicable if  `flag_smooth_grad=1`. Type: integer. Default value: 2
+35. `L_x`: Length of the Bessel smooth filter in terms of multiples of the B-Splines spacing in the $x$ dimension, *i.e.*, multiples of `dg2`. Only applicable if  `flag_smooth_grad=1`. Type: integer. Default value: 2
 
-27. `indata_dir`: Path to the directory that contains the input files necessary to run *hpstomo*. Type: character. Default value: *input_data*.
+36. `indata_dir`: Path to the directory that contains the input files necessary to run *hpstomo*. Type: character. Default value: *input_data*.
 
-28. `infile`: Name of the file that contains the initial velocity model. Type: character. Default value: *vin.bin*.
+37. `infile`: Name of the file that contains the initial velocity model. Type: character. Default value: *vin.bin*.
 
-29. `picksfile_r`: Name of the file that contains the picked data. Type: character. Default value: *picksfile_r.bin*$.
+38. `picksfile_r`: Name of the file that contains the picked data. Type: character. Default value: *picksfile_r.bin*$.
 
-30. `modelfile_r`: Name of the file that contains the initial scatterer values. Type: character. Default value: *modelfile_r.bin*.
+39. `modelfile_r`: Name of the file that contains the initial scatterer values. Type: character. Default value: *modelfile_r.bin*.
 
-31. `outdata_dir`: Name of the directory created, in the directory where *hpstomo* is executed, to store all the files and sub-directories generated when executing *hpstomo*. Most of these files and sub-directories are only used for debugging (when ``flag_debug_file=1``). The output velocity model is always saved in this directory, in the file *vout.bin*. Type: character. Default value: *output_data*.
+40. `outdata_dir`: Name of the directory created, in the directory where *hpstomo* is executed, to store all the files and sub-directories generated when executing *hpstomo*. Most of these files and sub-directories are only used for debugging (when ``flag_debug_file=1``). The output velocity model is always saved in this directory, in the file *vout.bin*. Type: character. Default value: *output_data*.
 
-The parameters previously listed are employed to customize the operation of *hpstomo*, with their values being defined in the parameters configuration file. Each line in the configuration file should consist of a single parameter name, followed by a space and its corresponding value. The order in which parameter names are written in the file does not matter, as the code automatically identifies each parameter based on its name. An illustrative example of how to correctly create the configuration file is provided as follows.
+The parameters previously listed are employed to customize the operation of *hpstomo*, with their values being defined in the parameters configuration file. Each line in the configuration file should consist of a single parameter name, followed by a space and its corresponding value. The order in which parameter names are written in the file does not matter, as the code automatically identifies each parameter based on its name. An illustrative example of how to correctly create the configuration file is provided as follows. (This configuration file can be used to run the example with the dataset from `section 6`.)
 
 ```plaintext
 npicks_r 25
@@ -162,10 +185,19 @@ iter_max_joint 200
 h 0.05
 lambda 0.01
 sigmaX 1
-sigmaP 1
+sigmaZ 1
+sigmaPx 1
+sigmaPz 1
 sigmaT 1
 factr 1.0d+1
 pgtol 1.0d-6
+flag_bounded 1
+v_down 1.4
+v_up 4.0
+t_down 0.0
+t_up 4.0
+theta_down 0.5
+theta_up 1.5
 flag_reg 2
 flag_eqmodel 0
 flag_loc 1
@@ -222,13 +254,15 @@ The following folders are created regardless of whether `flag_debug_files = 1` o
 
 ## 6. Example
 
-We provide the data necessary to reproduce the example illustrated in the article:
-- L. Freire, R. Lopes, H. Chauris, T. Barros, *hpstomo*: A high-performance software for stereotomography. Available at: https://www.to-be-defined
+<!-- We provide the data necessary to reproduce the example illustrated in the article:
+- T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available at: https://www.to-be-defined -->
 
-These data are available at:
-- Barros, Tiago (2024), “Dataset for running hpstomo ”, Mendeley Data, V1, doi: 10.17632/b36m3sfrzj.1
+We provide the data necessary to run an example of stereotomography. These data are available at:
+- Barros, Tiago (2026), “Dataset for running hpstomo ”, Mendeley Data, V2, [doi: 10.17632/b36m3sfrzj.2](https://data.mendeley.com/datasets/b36m3sfrzj/2)
 
 The dataset contains both the input and output data needed to run *hpstomo* and validate the results. Additionally, it includes a configuration script to run *hpstomo*, and a `Python` script used to plot the data. More information can be found in the README file included in the dataset.
+
+Note that the configuration parameters might be changed since the dataset was published. We recomend to use the parameters file illustrated as example in `section 4`.
 
 <div id='lic'/>
 
@@ -238,9 +272,9 @@ Copyright (c) 2024 Universidade Federal do Rio Grande do Norte (UFRN), Natal.
 
 *hpstomo* software is freely available under the MIT license. See the [LICENSE](./LICENSE) file for more information. For the license acknowledgements of 3rd-party dependencies, refer to the [ACKNOWLEDGEMENTS](./ACKNOWLEDGEMENTS) file.
 
-We expect that all publications describing  work using this software, or all commercial products using it, quote the article:
+<!-- We expect that all publications describing  work using this software, or all commercial products using it, quote the article:
 
-- L. Freire, R. Lopes, H. Chauris, T. Barros, *hpstomo*: A high-performance software for stereotomography. Available on https://www.to-be-defined
+- T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available on https://www.to-be-defined -->
 
 <div id='refs'/>
 

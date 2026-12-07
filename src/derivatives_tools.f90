@@ -1,4 +1,5 @@
 module derivatives_tools
+
 implicit none
 
 contains
@@ -1264,6 +1265,7 @@ subroutine oneray_grad(mk,coeffs_v,coeffs_mirror,nx,nz,dg1,dg2,dt,xLim,zLim,C_1,
   real (kind=RPRE)                            :: mu1, mu2, mu3, mu4
   real (kind=RPRE)                            :: dJdtheta0, dJdx0, dJdz0, dJdtf
   real (kind=RPRE)                            :: row, col, v0_tomo, tray, tad, v0_ad
+  real (kind=RPRE)                            :: vx0_tomo, vz0_tomo, A
   real (kind=RPRE), dimension(4)              :: r0_tomo, rf_ad, lambdaf_ad, dray
   real (kind=RPRE), dimension(:), allocatable :: x_in, z_in
   integer                                     :: n_x, n_z, xx, zz
@@ -1282,6 +1284,8 @@ subroutine oneray_grad(mk,coeffs_v,coeffs_mirror,nx,nz,dg1,dg2,dt,xLim,zLim,C_1,
   row = z0/dg1
   col = x0/dg2
   call interp2d_bsplines_core(coeffs_mirror, row, col, v0_tomo, nx, nz)
+  call interp2d_dx_bsplines_core(coeffs_mirror, row, col, vx0_tomo, nx, nz, dg1, dg2)
+  call interp2d_dz_bsplines_core(coeffs_mirror, row, col, vz0_tomo, nx, nz, dg1, dg2)
 
   r0_tomo(1) = x0
   r0_tomo(2) = z0
@@ -1309,9 +1313,14 @@ subroutine oneray_grad(mk,coeffs_v,coeffs_mirror,nx,nz,dg1,dg2,dt,xLim,zLim,C_1,
   mu3=rt_ad(nt,7)
   mu4=rt_ad(nt,8)
 
+  ! Term for the derivative near to the source
+  A = (mu3 * sin(theta0) + mu4 * cos(theta0))
+
   dJdtheta0=mu4*rt_ad(nt,3)-mu3*rt_ad(nt,4)
-  dJdx0=-mu1
-  dJdz0=-mu2
+  !dJdx0=-mu1
+  !dJdz0=-mu2
+  dJdx0 = -mu1 + (A / (v0_tomo ** 2))*vx0_tomo
+  dJdz0 = -mu2 + (A / (v0_tomo ** 2))*vz0_tomo
 
   dJdtf=(C_1(1)*(xf-x_s)*dray(1)+&
          &C_1(2)*(zf-z_s)*dray(2)+&
@@ -1370,6 +1379,7 @@ subroutine oneray_grad_picks(mk,coeffs_mirror,nx,nz,dg1,dg2,dt,xLim,zLim,C_1,d_p
   real (kind=RPRE)                            :: mu1, mu2, mu3, mu4
   real (kind=RPRE)                            :: dJdtheta0, dJdx0, dJdz0, dJdtf
   real (kind=RPRE)                            :: row, col, v0_tomo, tray, tad, v0_ad
+  real (kind=RPRE)                            :: vx0_tomo, vz0_tomo, A
   real (kind=RPRE), dimension(4)              :: r0_tomo, rf_ad, lambdaf_ad, dray
 
   x0      = mk(1)
@@ -1386,6 +1396,8 @@ subroutine oneray_grad_picks(mk,coeffs_mirror,nx,nz,dg1,dg2,dt,xLim,zLim,C_1,d_p
   row = z0/dg1
   col = x0/dg2
   call interp2d_bsplines_core(coeffs_mirror, row, col, v0_tomo, nx, nz)
+  call interp2d_dx_bsplines_core(coeffs_mirror, row, col, vx0_tomo, nx, nz, dg1, dg2)
+  call interp2d_dz_bsplines_core(coeffs_mirror, row, col, vz0_tomo, nx, nz, dg1, dg2)
 
   r0_tomo(1) = x0
   r0_tomo(2) = z0
@@ -1413,9 +1425,14 @@ subroutine oneray_grad_picks(mk,coeffs_mirror,nx,nz,dg1,dg2,dt,xLim,zLim,C_1,d_p
   mu3=rt_ad(nt,7)
   mu4=rt_ad(nt,8)
 
+  ! Term for the derivative near to the source
+  A = (mu3 * sin(theta0) + mu4 * cos(theta0))
+
   dJdtheta0=mu4*rt_ad(nt,3)-mu3*rt_ad(nt,4)
-  dJdx0=-mu1
-  dJdz0=-mu2
+  !dJdx0=-mu1
+  !dJdz0=-mu2
+  dJdx0 = -mu1 + (A / (v0_tomo ** 2))*vx0_tomo
+  dJdz0 = -mu2 + (A / (v0_tomo ** 2))*vz0_tomo
 
   dJdtf=(C_1(1)*(xf-x_s)*dray(1)+&
          &C_1(2)*(zf-z_s)*dray(2)+&

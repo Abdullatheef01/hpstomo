@@ -40,15 +40,17 @@ integer                                       :: flag_eqmodel
 real (kind=RPRE)                              :: dg1, dg2, dz, dx, dt
 real (kind=RPRE)                              :: v0
 real (kind=RPRE)                              :: h, lambda
-real (kind=RPRE)                              :: sigmaX, sigmaP, sigmaT
+real (kind=RPRE)                              :: sigmaX, sigmaZ, sigmaPx, sigmaPz, sigmaT
 character(len = CLEN)                         :: vel_infile
 character(len = CLEN)                         :: picksfile_r, modelfile_r
 character(len = CLEN)                         :: indata_dir, outdata_dir
 integer                                       :: flag_reg
 integer                                       :: flag_loc, flag_joint
+integer                                       :: flag_bounded
 integer                                       :: flag_debug_files
 integer                                       :: flag_smooth_grad, L_x, L_z
-real (kind=RPRE)                              :: factr_in, pgtol_in
+real (kind=RPRE)                              :: factr_in, pgtol_in, v_up, v_down
+real (kind=RPRE)                              :: t_up, t_down, theta_up, theta_down
 integer                                       :: iter_max_loc, iter_max_joint
 
 ! Working variables
@@ -72,10 +74,11 @@ call mpi_comm_rank(MPI_COMM_WORLD, rank, mpierr)
 call file_command_arguments(vel_infile, picksfile_r, modelfile_r,&
                             &dz, dx, nz_vmodel, nx_vmodel, dg1, dg2, dt, flag_loc,&
                             &flag_joint, flag_eqmodel, flag_reg, flag_debug_files,&
-                            &flag_smooth_grad, L_x, L_z,&
-                            &v0, h, lambda, sigmaX, sigmaP, sigmaT,&
-                            &factr_in, pgtol_in, iter_max_loc, iter_max_joint,&
-                            &indata_dir, outdata_dir, npicks_r)
+                            &flag_smooth_grad, L_x, L_z, v0, h,&
+                            &lambda, sigmaX, sigmaZ, sigmaPx, sigmaPz, sigmaT, factr_in, pgtol_in,&
+                            &iter_max_loc, iter_max_joint, indata_dir, outdata_dir,&
+                            &npicks_r, flag_bounded, v_down, v_up,&
+                            &t_down, t_up, theta_down, theta_up)
 
 ! Allocate data
 allocate(picks_in(nm_pick*npicks))
@@ -179,8 +182,9 @@ if (flag_joint == 1) then
   call opt_lbfgs_b(m0_vec,data_pick,coeffs_v,nmodel,npicks,dt,dg1,dg2,&
                    &nz,nx,nz_vmodel,nx_vmodel,factr_in,pgtol_in,Lmin,Lmax,C,&
                    &outdata_dir,factor1,factor2,h,lambda,flag_reg,flag_debug_files,&
-                   &flag_smooth_grad, L_x, L_z,&
-                   &iter_max_joint, coeffs_v_out, mi, gi, niter_joint)
+                   &flag_smooth_grad, L_x, L_z, iter_max_joint,&
+                   &flag_bounded, v_down, v_up,&
+                   &coeffs_v_out, mi, gi, niter_joint)
 else
   if (rank == 0) then
     print *, 'WARNING: NO JOINT INVERSION REQUIRED'

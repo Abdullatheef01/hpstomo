@@ -6,8 +6,9 @@ contains
 subroutine opt_lbfgs_b(m0_vec,data_pick,coeffs_v_in,nmodel,npicks,dt,dg1,dg2,&
                        &nz,nx,nz_in,nx_in,factr_in,pgtol_in,Lmin,Lmax,C,outdata_dir,&
                        &factor1,factor2,h,lambda,flag_reg,flag_debug_files,&
-                       &flag_smooth_grad, L_x, L_z,&
-                       &iter_max, coeffs_v_out, m_out, g_out, niter_out)
+                       &flag_smooth_grad, L_x, L_z, iter_max,&
+                       &flag_bounded, v_down, v_up,&
+                       &coeffs_v_out, m_out, g_out, niter_out)
 
 use definitions
 use checkio_tools
@@ -20,7 +21,7 @@ implicit none
 
 character(len = CLEN), intent(in)                  :: outdata_dir
 real (kind=RPRE), intent(in)                       :: dg1, dg2, dt, h, lambda
-real (kind=RPRE), intent(in)                       :: factr_in, pgtol_in
+real (kind=RPRE), intent(in)                       :: factr_in, pgtol_in, v_down, v_up
 real (kind=RPRE), dimension(4), intent(in)         :: Lmin, Lmax
 real (kind=RPRE), dimension(9,npicks), intent(in)  :: data_pick
 real (kind=RPRE), dimension(6,npicks), intent(in)  :: m0_vec
@@ -33,6 +34,7 @@ integer, intent(in)                                :: factor1, factor2
 integer, intent(in)                                :: flag_reg
 integer, intent(in)                                :: flag_debug_files
 integer, intent(in)                                :: flag_smooth_grad, L_x, L_z
+integer, intent(in)                                :: flag_bounded
 real (kind=RPRE), dimension(nz,nx), intent(out)    :: coeffs_v_out
 real (kind=RPRE), dimension(nmodel), intent(out)   :: m_out, g_out
 integer, intent(out)                               :: niter_out
@@ -108,11 +110,27 @@ xLim = [ Lmin(1), Lmax(1) ]
 zLim = [ Lmin(2), Lmax(2) ]
 
 ! Lower and upper bounds for the velocity coefficients
-v_lb = 1.0
-v_ub = 4.0
+v_lb = v_down
+v_ub = v_up
 
-v_low  = 1.0!0.9*[coeffs_v_in]
-v_high = 4.0!1.4*[coeffs_v_in]
+v_low  = v_lb
+v_high = v_ub
+
+do ii=1,6*npicks,6
+  l(ii:ii+6-1) = [Lmin(1), Lmin(2), Lmin(3), Lmin(3), Lmin(4), Lmin(4)]
+  u(ii:ii+6-1) = [Lmax(1), Lmax(2), Lmax(3), Lmax(3), Lmax(4), Lmax(4)]
+end do
+l(6*npicks+1:nmodel) = v_low
+u(6*npicks+1:nmodel) = v_high
+
+! Lower and upper bounds
+if (flag_bounded == 1) then
+     nbd(1:6*npicks)=2 !lower and upper
+     !nbd(1:6*npicks)=1 !only lower
+     !nbd(1:6*npicks)=3 !only upper
+else
+     nbd(1:6*npicks)=0 !unbounded
+end if
 
 ! Control flags
 flag_plot_ray = flag_debug_files
@@ -124,21 +142,6 @@ Lz = L_z*dg1
 ! Input data
 x = (/ [m0_vec], [coeffs_v_in] /)
 g = 0.0
-
-! Lower and upper bounds
-!nbd(1:6*npicks)=0 !unbounded
-!nbd(1:6*npicks)=1 !only lower
-nbd(1:6*npicks)=2 !lower and upper
-!nbd(1:6*npicks)=3 !only upper
-
-nbd(6*npicks+1:nmodel)=0
-
-do ii=1,6*npicks,6
-  l(ii:ii+6-1) = [Lmin(1), Lmin(2), Lmin(3), Lmin(3), Lmin(4), Lmin(4)]
-  u(ii:ii+6-1) = [Lmax(1), Lmax(2), Lmax(3), Lmax(3), Lmax(4), Lmax(4)]
-end do
-l(6*npicks+1:nmodel) = v_low
-u(6*npicks+1:nmodel) = v_high
 
 ! calculate number of elements and indexes to be used in a call for mpi_allgatherv.
 allocate(fcost_recvcounts(size))
@@ -242,9 +245,9 @@ do while(task(1:2).eq.'FG'.or.task.eq.'NEW_X'.or. task.eq.'START')
                write(8002) f_reg
                write(8003) misfit_data_aux
 
-               print*, 'f = ', f
-               print*, 'f_mis = ', f_mis
-               print*, 'f_reg = ', f_reg
+               !print*, 'f = ', f
+               !print*, 'f_mis = ', f_mis
+               !print*, 'f_reg = ', f_reg
 
                if (flag_debug_files==1) then
                     filename_write = trim(outdata_dir)//'/output_iterations/'//'outmodel_iter_' // trim(str(ii)) // '.bin'

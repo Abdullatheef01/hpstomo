@@ -19,16 +19,18 @@ integer                                       :: flag_eqmodel
 real (kind=RPRE)                              :: dz, dx, dt
 real (kind=RPRE)                              :: dg1, dg2
 real (kind=RPRE)                              :: h, lambda, v0
-real (kind=RPRE)                              :: sigmaX, sigmaP, sigmaT
+real (kind=RPRE)                              :: sigmaX, sigmaZ, sigmaPx, sigmaPz, sigmaT
 character(len = CLEN)                         :: vel_infile!, vel_outfile
 character(len = CLEN)                         :: picksfile_r, modelfile_r
 character(len = CLEN)                         :: indata_dir, outdata_dir
 character(len = CLEN)                         :: config_file
 integer                                       :: flag_reg, flag_loc, flag_joint
+integer                                       :: flag_bounded
 integer                                       :: flag_debug_files
 integer                                       :: flag_smooth_grad, L_x, L_z
 integer                                       :: iter_max_loc, iter_max_joint
-real (kind=RPRE)                              :: factr_in, pgtol_in
+real (kind=RPRE)                              :: factr_in, pgtol_in, v_up, v_down
+real (kind=RPRE)                              :: t_up, t_down, theta_up, theta_down
 
 ! Working variables
 character(len = CLEN)                         :: message_mode
@@ -65,18 +67,20 @@ call mpi_comm_rank(MPI_COMM_WORLD, rank, mpierr)
 call file_command_arguments(vel_infile, picksfile_r, modelfile_r,&
                             &dz, dx, nz_vmodel, nx_vmodel, dg1, dg2, dt,flag_loc,&
                             &flag_joint, flag_eqmodel, flag_reg, flag_debug_files,&
-                            &flag_smooth_grad, L_x, L_z,&
-                            &v0, h, lambda, sigmaX, sigmaP, sigmaT, factr_in, pgtol_in,&
-                            &iter_max_loc, iter_max_joint, indata_dir, outdata_dir, npicks_r)
+                            &flag_smooth_grad, L_x, L_z, v0, h, lambda,&
+                            &sigmaX, sigmaZ, sigmaPx, sigmaPz, sigmaT, factr_in, pgtol_in,&
+                            &iter_max_loc, iter_max_joint, indata_dir, outdata_dir,&
+                            &npicks_r, flag_bounded, v_down, v_up,&
+                            &t_down, t_up, theta_down, theta_up)
 
 c1 = 1.0/(sigmaX*sigmaX)
-c2 = 1.0/(sigmaX*sigmaX)
+c2 = 1.0/(sigmaX*sigmaZ)
 c3 = 1.0/(sigmaX*sigmaX)
-c4 = 1.0/(sigmaX*sigmaX)
-c5 = 1.0/(sigmaP*sigmaP)
-c6 = 1.0/(sigmaP*sigmaP)
-c7 = 1.0/(sigmaP*sigmaP)
-c8 = 1.0/(sigmaP*sigmaP)
+c4 = 1.0/(sigmaX*sigmaZ)
+c5 = 1.0/(sigmaPx*sigmaPx)
+c6 = 1.0/(sigmaPz*sigmaPz)
+c7 = 1.0/(sigmaPx*sigmaPx)
+c8 = 1.0/(sigmaPz*sigmaPz)
 c9 = 1.0/(sigmaT*sigmaT)
 C = [ c1, c2, c3, c4, c5, c6, c7, c8, c9 ]
 
@@ -120,10 +124,19 @@ if (rank == 0) then
     write(26,71) 'h ', h
     write(26,75) 'lambda ', lambda
     write(26,73) 'sigmaX ', sigmaX
-    write(26,73) 'sigmaP ', sigmaP
+    write(26,73) 'sigmaZ ', sigmaZ
+    write(26,73) 'sigmaPx ', sigmaPx
+    write(26,73) 'sigmaPz ', sigmaPZ
     write(26,73) 'sigmaT ', sigmaT
     write(26,74) 'factr ', factr_in
     write(26,73) 'pgtol ', pgtol_in
+    write(26,82) 'flag_bounded ', flag_bounded
+    write(26,73) 'v_down ', v_down
+    write(26,73) 'v_up ', v_up
+    write(26,73) 't_down ', t_down
+    write(26,73) 't_up ', t_up
+    write(26,73) 'theta_down ', theta_down
+    write(26,73) 'theta_up ', theta_up
     write(26,82) 'flag_reg ', flag_reg
     write(26,82) 'flag_loc ', flag_loc
     write(26,82) 'flag_joint ', flag_joint
@@ -165,14 +178,18 @@ allocate(coeffs_v_out(nz,nx))
 ! Choosing the limits for the model variables
 xmin     = 0.0
 zmin     = 0.0
-thetamin = 0.5*pi
-tmin     = 0.0
+!thetamin = 0.5*pi
+thetamin = theta_down*pi
+!tmin     = 0.0
+tmin     = t_down
 xmax     = (nx_r-1.0)*dg2
 zmax     = (nz_r-1.0)*dg1
 xmax_up  = (nx_vmodel-1.0)*dx
 zmax_up  = (nz_vmodel-1.0)*dz
-thetamax = 1.5*pi
-tmax     = 3.0
+!thetamax = 1.5*pi
+thetamax = theta_up*pi
+!tmax     = 4.0
+tmax     = t_up
 Lmin     = [xmin, zmin, thetamin, tmin]
 Lmax     = [xmax_up, zmax_up, thetamax, tmax]
 
@@ -208,8 +225,18 @@ if (rank == 0) then
     print *, 'Elapsed time [s] = ', total_time
 
     print *, 'npicks = ', npicks
-    print *, 'Total number of iterations for the localization = ', niter_loc
-    print *, 'Total number of iterations for the joint inversion = ', niter_joint
+    
+    if (flag_loc == 1) then
+        print *, 'Total number of iterations for the localization = ', niter_loc
+    else
+        print *, 'No localization required'
+    end if
+
+    if (flag_joint == 1) then
+        print *, 'Total number of iterations for the joint inversion = ', niter_joint
+    else
+        print *, 'No joint inversion required'
+    end if
 end if
 
 call mpi_finalize(mpierr)

@@ -10,9 +10,10 @@ subroutine file_command_arguments(vel_infile, picksfile_r, modelfile_r,&
                                   &dz, dx, nz, nx, dg1, dg2, dt, flag_loc,&
                                   &flag_joint, flag_eqmodel, flag_reg, flag_debug_files,&
                                   &flag_smooth_grad, L_x, L_z,&
-                                  &v0, h, lambda, sigmaX, sigmaP, sigmaT,&
-                                  &factr, pgtol, iter_max_loc, iter_max_joint, indata_dir, &
-                                  &outdata_dir, npicks_r)
+                                  &v0, h, lambda, sigmaX, sigmaZ, sigmaPx, sigmaPz, sigmaT,&
+                                  &factr, pgtol, iter_max_loc, iter_max_joint, indata_dir,&
+                                  &outdata_dir, npicks_r, flag_bounded, v_down, v_up,&
+                                  &t_down, t_up, theta_down, theta_up)
 
   use definitions
   use mpi
@@ -24,12 +25,15 @@ subroutine file_command_arguments(vel_infile, picksfile_r, modelfile_r,&
   integer (kind = IPRE), intent(inout)  :: npicks_r, iter_max_loc, iter_max_joint
   integer (kind = IPRE), intent(inout)  :: flag_eqmodel, flag_loc, flag_joint
   integer (kind = IPRE), intent(inout)  :: flag_debug_files, flag_smooth_grad
+  integer (kind = IPRE), intent(inout)  :: flag_bounded
   integer (kind = IPRE), intent(inout)  :: L_x, L_z
   integer (kind = IPRE), intent(inout)  :: flag_reg
   real (kind=RPRE), intent(inout)       :: dg1, dg2, dt, h, lambda, v0
   real (kind=RPRE), intent(inout)       :: dz, dx
-  real (kind=RPRE), intent(inout)       :: sigmaX, sigmaP, sigmaT
+  real (kind=RPRE), intent(inout)       :: sigmaX, sigmaZ, sigmaPx, sigmaPz, sigmaT
   real (kind=RPRE), intent(inout)       :: factr, pgtol
+  real (kind=RPRE), intent(inout)       :: v_down, v_up
+  real (kind=RPRE), intent(inout)       :: t_down, t_up, theta_down, theta_up
   integer (kind = IPRE)  :: nargin
   character (len = CLEN) :: parfile
   character (len = CLEN) :: argin, argname, argval
@@ -51,10 +55,19 @@ subroutine file_command_arguments(vel_infile, picksfile_r, modelfile_r,&
   h                = 0.05
   lambda           = 0.05
   sigmaX           = 1.0
-  sigmaP           = 1.0
+  sigmaZ           = 1.0
+  sigmaPx          = 1.0
+  sigmaPz          = 1.0
   sigmaT           = 1.0
   factr            = 1.0d+7
   pgtol            = 1.0d-5
+  flag_bounded     = 1
+  v_down           = 1.4
+  v_up             = 4.0
+  t_down           = 0.0
+  t_up             = 4.0
+  theta_down       = 0.5
+  theta_up         = 1.5
   flag_reg         = 0
   flag_loc         = 1
   flag_joint       = 1
@@ -127,15 +140,33 @@ subroutine file_command_arguments(vel_infile, picksfile_r, modelfile_r,&
       elseif (parname .eq. "lambda") then
         read(parval, *) lambda
       elseif (parname .eq. "sigmaX") then
-      read(parval, *) sigmaX
-      elseif (parname .eq. "sigmaP") then
-        read(parval, *) sigmaP
+        read(parval, *) sigmaX
+      elseif (parname .eq. "sigmaZ") then
+        read(parval, *) sigmaZ
+      elseif (parname .eq. "sigmaPx") then
+        read(parval, *) sigmaPx
+      elseif (parname .eq. "sigmaPz") then
+        read(parval, *) sigmaPz
       elseif (parname .eq. "sigmaT") then
         read(parval, *) sigmaT
       elseif (parname .eq. "factr") then
         read(parval, *) factr
       elseif (parname .eq. "pgtol") then
         read(parval, *) pgtol
+      elseif (parname .eq. "flag_bounded") then
+        read(parval, *) flag_bounded
+      elseif (parname .eq. "v_down") then
+        read(parval, *) v_down
+      elseif (parname .eq. "v_up") then
+        read(parval, *) v_up
+      elseif (parname .eq. "t_down") then
+        read(parval, *) t_down
+      elseif (parname .eq. "t_up") then
+        read(parval, *) t_up
+      elseif (parname .eq. "theta_down") then
+        read(parval, *) theta_down
+      elseif (parname .eq. "theta_up") then
+        read(parval, *) theta_up
       elseif (parname .eq. "flag_reg") then
         read(parval, *) flag_reg
       elseif (parname .eq. "flag_loc") then
@@ -285,4 +316,3 @@ character(len=20) function str(k)
 end function str
 
 end module checkio_tools
-
