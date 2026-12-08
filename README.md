@@ -153,7 +153,7 @@ Note 2: Running the stereotomography in the unbounded mode may lead to unrealist
 32. `v0`: Velocity value, in kilometers per second, used to form the constant velocity model employed in the internal evaluation of the initial scatterer values. This parameter is only used when `flag_eqmodel=1`. Type: real. Default value: 1.5.
 
 
-33. `flag_smooth_grad`: Flag used to select the application of a Bessel smoothing filter [[5](#trinh2017bessel)] in the gradient of the B-Splines velocity coefficients. `flag_smooth_grad=1` selects the application of the filter, and `flag_smooth_grad=0` selects no application of the filter. Type: integer. Default value: 0.
+33. `flag_smooth_grad`: Flag used to select a smooth parametrisation of the B-Splines velocity coefficients in the joint inversion, based on the Bessel smoothing filter [[5](#trinh2017bessel)]. With `flag_smooth_grad=1` the optimised variables are u, the coefficients are `w = w0 + S (u - w0)` (`w0`: initial coefficients, `S`: two passes of the Bessel filter), and the gradient passed to L-BFGS-B is `S dJ/dw`, which is the exact gradient with respect to u. The velocity bounds apply to u. `flag_smooth_grad=0` optimises the coefficients directly. Type: integer. Default value: 0.
 
 34. `L_z`: Length of the Bessel smooth filter in terms of multiples of the B-Splines spacing in the $z$ dimension, *i.e.*, multiples of `dg1`. Only applicable if  `flag_smooth_grad=1`. Type: integer. Default value: 2.
 
@@ -263,6 +263,37 @@ We provide the data necessary to run an example of stereotomography. These data 
 The dataset contains both the input and output data needed to run *hpstomo* and validate the results. Additionally, it includes a configuration script to run *hpstomo*, and a `Python` script used to plot the data. More information can be found in the README file included in the dataset.
 
 Note that the configuration parameters might be changed since the dataset was published. We recomend to use the parameters file illustrated as example in `section 4`.
+
+### Synthetic example
+
+`examples/synthetic` contains a small synthetic test (52 events, 3.6 x 1.8 km model with a lateral
+gradient and a Gaussian anomaly, 1D initial model), generated with the Python code
+[stomo-adjoint](https://github.com/ttlbarros/stomo-adjoint):
+
+```sh
+cd examples/synthetic
+python make_synthetic.py /path/to/stomo-adjoint     # writes in_data/ and config.par
+mpirun -np 2 ../../module input=config.par
+python plot_synthetic.py                             # synthetic_result.png
+```
+
+With the parameters of `make_synthetic.py`, the RMS velocity error in the illuminated region decreases
+from 174 m/s (initial model) to 74 m/s, and the scattering points are recovered within 29 m on average.
+
+### Testing
+
+`make test` (in `src`) compiles and runs `tests/test_gradient.f90`, which compares the adjoint-state
+gradient computed by `grad_reflection` with central finite differences of the total misfit, for every
+event parameter and every B-spline coefficient (including those at the grid boundary), without
+regularisation, with Tikhonov and with total-variation regularisation. The differences decrease as
+`dt^2`; with `dt = 1 ms` they are below 1e-3 for the event parameters and below 4e-5 of the largest
+coefficient derivative.
+
+It then compiles and runs `tests/test_smoothing.f90`, which checks the smoothing operator used by
+`flag_smooth_grad=1` (symmetry, preservation of constants, nonnegative weights, inverse) and the
+chain-rule gradient against finite differences.
+
+See [CHANGELOG.md](./CHANGELOG.md) for the list of corrections.
 
 <div id='lic'/>
 

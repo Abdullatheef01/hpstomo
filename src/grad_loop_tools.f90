@@ -64,8 +64,8 @@ subroutine grad_reflection(xLim,zLim,dg1,dg2,dt,d_pick,C,nz,nx,flag_plot_ray,out
 	real (kind=RPRE), dimension(:,:), allocatable :: misfit_data_sum_list_local ! local values of misfit_data_sum.
     real (kind=RPRE), dimension(9,npicks)         :: misfit_data_sum_list ! gathered values of misfit_data_sum.
 
-	real (kind=RPRE), dimension(:,:,:), allocatable :: dJdw_list_local ! local values of dJdw.
-	real (kind=RPRE), dimension(nz,nx,npicks)       :: dJdw_list ! gathered values of dJdw.
+	real (kind=RPRE), dimension(nz,nx) :: dJdw_local ! sum of dJdw over the local picks
+	real (kind=RPRE), dimension(nz,nx) :: dRdw       ! gradient of the regularisation
 
     real (kind=RPRE), dimension(:,:), allocatable :: g_vec_local ! local values of g_vec.
     
@@ -73,7 +73,7 @@ subroutine grad_reflection(xLim,zLim,dg1,dg2,dt,d_pick,C,nz,nx,flag_plot_ray,out
 
     allocate(fcost_list_local(idxStart:idxEnd))
 	allocate(misfit_data_sum_list_local(9,idxStart:idxEnd))
-	allocate(dJdw_list_local(nz,nx,idxStart:idxEnd))
+	dJdw_local = 0.0d0
     allocate(g_vec_local(6,idxStart:idxEnd))
 
 	!$OMP PARALLEL DEFAULT(NONE) &
@@ -81,7 +81,8 @@ subroutine grad_reflection(xLim,zLim,dg1,dg2,dt,d_pick,C,nz,nx,flag_plot_ray,out
 	!$OMP         dJdw0, g_vec_aux, d_calc_aux, rt_s, rt_r, misfit_data_aux, fcost0, rayfile_out) &
 	!$OMP SHARED(idxStart, idxEnd, m_vec, dt, d_pick, flag_reg, coeffs_v, coeffs_mirror, nz, nx, dg1, dg2,&
 	!$OMP        xLim, zLim, C, h, lambda, g_vec_local, d_calc, flag_plot_ray, outdata_dir, fcost_list_local,&
-	!$OMP        misfit_data_sum_list_local, dJdw_list_local)
+	!$OMP        misfit_data_sum_list_local) &
+	!$OMP REDUCTION(+:dJdw_local)
     !$OMP DO SCHEDULE(static, 8)
 	do ii=idxStart,idxEnd
 		! logic for determination of ray length
@@ -95,27 +96,17 @@ subroutine grad_reflection(xLim,zLim,dg1,dg2,dt,d_pick,C,nz,nx,flag_plot_ray,out
 		m0_aux     = m_vec(:,ii)
 		d_pick_aux = d_pick(:,ii)
 
-		! computation of the gradient
-		if (flag_reg==0) then
-			call tworays_grad(m0_aux, coeffs_v, coeffs_mirror, nz, nx, dg1, dg2, dt, xLim, zLim, C, d_pick_aux,&
-							  &nt_s, nt_r, flag_t_s, flag_t_r,&
-							  &dJdw0, g_vec_aux, d_calc_aux, rt_s, rt_r)
-		elseif(flag_reg==1) then
-			call tworays_grad_tv_norm(m0_aux, coeffs_v, coeffs_mirror, nz, nx, dg1, dg2, dt, xLim, zLim, C, d_pick_aux,&
-									  &nt_s, nt_r, flag_t_s, flag_t_r, h, lambda,&
-									  &dJdw0, g_vec_aux, d_calc_aux, rt_s, rt_r)
-		elseif(flag_reg==2) then
-			call tworays_grad_tikhonov(m0_aux, coeffs_v, coeffs_mirror, nz, nx, dg1, dg2, dt, xLim, zLim, C, d_pick_aux,&
-									   &nt_s, nt_r, flag_t_s, flag_t_r, h, lambda,&
-									   &dJdw0, g_vec_aux, d_calc_aux, rt_s, rt_r)
-		else
-			print*,'Error: Unknown regularization type. Please set the regularization parameter (flag_reg) properly.'
-			stop
-		end if
+		! computation of the gradient of the data misfit of this pick
+		! (the regularisation gradient is added once, after the loop: it was
+		!  previously added for every pick, i.e. multiplied by npicks, while the
+		!  cost function contained it only once)
+		call tworays_grad(m0_aux, coeffs_v, coeffs_mirror, nz, nx, dg1, dg2, dt, xLim, zLim, C, d_pick_aux,&
+						  &nt_s, nt_r, flag_t_s, flag_t_r,&
+						  &dJdw0, g_vec_aux, d_calc_aux, rt_s, rt_r)
 
 		g_vec_local(:,ii)  = g_vec_aux
 		d_calc(:,ii) = d_calc_aux
-		dJdw_list_local(:,:,ii) = dJdw0
+		dJdw_local = dJdw_local + dJdw0
 
 		! compute misfit for each variable of cost function
 		misfit_data_aux = (d_calc_aux-d_pick_aux)**2
@@ -170,15 +161,11 @@ subroutine grad_reflection(xLim,zLim,dg1,dg2,dt,d_pick,C,nz,nx,flag_plot_ray,out
     deallocate(misfit_data_sum_list_local)
 	misfit_data = misfit_data_sum
 
-	!!!!! send each dJdw_list_local to dJdw_list
-	call mpi_allgatherv(dJdw_list_local, nz*nx*(idxEnd - idxStart + 1), MPI_REAL8,&
-                        &dJdw_list, dJdw_recvcounts, dJdw_displs,&
-                        &MPI_REAL8, MPI_COMM_WORLD, mpierr)
-	dJdw(:,:) = 0.0d0
-	do ii=1,npicks ! accumulate in order so that result is consistent with the serial version.
-		dJdw = dJdw + dJdw_list(:,:,ii)
-	end do
-	deallocate(dJdw_list_local)
+	!!!!! sum of the velocity gradients of all picks
+	! (MPI_Allreduce of the local sums; the previous version gathered the
+	!  nz*nx gradient of every pick on every rank, an array of nz*nx*npicks
+	!  doubles on the stack)
+	call mpi_allreduce(dJdw_local, dJdw, nz*nx, MPI_REAL8, MPI_SUM, MPI_COMM_WORLD, mpierr)
     
     !!!!! send each g_vec_local to g_vec
     call mpi_allgatherv(g_vec_local, 6*(idxEnd - idxStart + 1), MPI_REAL8,&
@@ -189,12 +176,19 @@ subroutine grad_reflection(xLim,zLim,dg1,dg2,dt,d_pick,C,nz,nx,flag_plot_ray,out
     f_reg=0.0
     if (flag_reg==1) then
 		call Jeval_tv_norm_all_h(xLim, zLim, dg1, dg2, coeffs_v, nz, nx, h,fcost_reg)
+		call derivative_tv_norm_h(xLim, zLim, dg1, dg2, coeffs_v, nz, nx, h, dRdw)
 		fcost = fcost  + lambda*fcost_reg
+		dJdw  = dJdw + lambda*dRdw
 		f_reg = fcost_reg
     elseif (flag_reg==2) then
 		call Jeval_tikhonov_all_h(xLim, zLim, dg1, dg2, coeffs_v, nz, nx, h,fcost_reg)
+		call derivative_tikhonov_h(xLim, zLim, dg1, dg2, coeffs_v, nz, nx, h, dRdw)
 		fcost = fcost  + lambda*fcost_reg
+		dJdw  = dJdw + lambda*dRdw
 		f_reg = fcost_reg
+    elseif (flag_reg/=0) then
+		if (rank == 0) print*,'Error: Unknown regularization type. Please set flag_reg to 0, 1 or 2.'
+		call mpi_abort(MPI_COMM_WORLD, 1, mpierr)
     end if
 end subroutine grad_reflection
 
@@ -348,162 +342,83 @@ subroutine grad_reflection_picks(xLim,zLim,dg1,dg2,dt,d_pick,C,nz,nx,&
     deallocate(g_vec_local)
 end subroutine grad_reflection_picks
 
-subroutine LaplaceSmoothing2D(data_in, nx, nz, dx, dz, Lx, Lz, data_out)
+! ---------------------------------------------------------------------------
+! Smoothing used by flag_smooth_grad = 1.
+!
+! A = I - (Lz/dz)^2 Dzz - (Lx/dx)^2 Dxx, with reflecting (Neumann) second
+! differences at the edges. A is symmetric positive definite, A*1 = 1 and
+! it is an M-matrix, so A^-1 is symmetric, nonnegative and has unit row
+! sums. The smoothing operator is S = A^-2 (two Bessel-filter passes).
+!
+! The joint inversion then optimises u, with coefficients
+! w = w0 + S (u - w0), so the gradient with respect to u is exactly
+! S^T dJ/dw = S dJ/dw. Smoothing the gradient alone (the previous approach)
+! gave a direction that is not the gradient of the cost being minimised,
+! which breaks the L-BFGS-B line search. The bounds apply to u; w stays
+! close to them but is not strictly guaranteed to stay inside.
+! ---------------------------------------------------------------------------
+subroutine smooth_A(f, nz, nx, dx, dz, Lx, Lz, Af)
     use definitions
-
-    real (kind=RPRE), intent(in)  :: data_in(nx,nz)
-    real (kind=RPRE), intent(in)  :: dx, dz, Lx, Lz
-    integer, intent(in)           :: nx, nz
-    real (kind=RPRE), intent(out) :: data_out(nx,nz)
-    
-    real (kind=RPRE), dimension(:), allocatable :: data_vector
-    real (kind=RPRE), dimension(:), allocatable :: data_out1, data_out2
-    integer :: i, j, n
-
-    n = nx*nz
-    
-    allocate(data_vector(n))
-    allocate(data_out1(n))
-    allocate(data_out2(n))
-    
-    data_vector = reshape(data_in, [n])
-    
-    call BesselSmoothing2D(data_vector, n, nx, nz, dx, dz, Lx, Lz, data_out1)
-    call BesselSmoothing2D(data_out1, n, nx, nz, dx, dz, Lx, Lz, data_out2)
-    
-    data_out = reshape(data_out2, [nx,nz])
-
-    deallocate(data_vector)
-    deallocate(data_out1)
-    deallocate(data_out2)
-
-end subroutine LaplaceSmoothing2D
-
-subroutine BesselSmoothing2D(data_in, n, nx, nz, dx, dz, Lx, Lz, data_out)
-    use definitions
-
-    real (kind=RPRE), intent(in)  :: data_in(n)
-    real (kind=RPRE), intent(in)  :: dx, dz, Lx, Lz
-    integer, intent(in)           :: nx, nz, n
-    real (kind=RPRE), intent(out) :: data_out(n)
-    
-    real (kind=RPRE)                            :: BESSEL_TOL
-    real (kind=RPRE)                            :: alpha, beta, pAp, rTr, nr
-    integer                                     :: it, l_on
-    real (kind=RPRE), dimension(:), allocatable :: p, r, Ab, Ap
-    real (kind=RPRE), dimension(:), allocatable :: data_iter
-    
-    BESSEL_TOL = 1.0e-06
-    
-    it = 0
-    l_on = nx * nz
-
-    allocate(p(l_on))
-    allocate(r(l_on))
-    allocate(Ab(l_on))
-    allocate(Ap(l_on))
-    allocate(data_iter(l_on))
-
-    data_iter = data_in
-    
-    call OneMinusWeightedLaplacian2D(data_iter, n, nx, nz, dx, dz, Lx, Lz, Ab)
-    r = Ab - data_iter
-    p = -r
-    call Norm(r, l_on, nr)
-    
-    do while (nr > BESSEL_TOL .and. it /= l_on)
-        call OneMinusWeightedLaplacian2D(p, n, nx, nz, dx, dz, Lx, Lz, Ap)
-        call Dot(p, Ap, l_on, pAp)
-        call Dot(r, r, l_on, rTr)
-        alpha = rTr / pAp
-        
-        data_iter = data_iter + alpha * p
-        r = r + alpha * Ap
-        
-        call Dot(r, r, l_on, beta)
-        beta = beta /rTr
-        p = beta * p - r
-        
-        it = it + 1
-        call Norm(r, l_on, nr)
-    end do
-    
-    data_out = data_iter
-
-    deallocate(p)
-    deallocate(r)
-    deallocate(Ab)
-    deallocate(Ap)
-    deallocate(data_iter)
-
-end subroutine BesselSmoothing2D
-
-subroutine OneMinusWeightedLaplacian2D(vetor, n, nx, nz, dx, dz, Lx, Lz, Ab)
-    use definitions
-
-    real (kind=RPRE), intent(in)  :: vetor(n)
-    real (kind=RPRE), intent(in)  :: dx, dz, Lx, Lz
-    integer, intent(in)           :: nx, nz, n
-    real (kind=RPRE), intent(out) :: Ab(nx*nz)
-    
-    real (kind=RPRE)                   :: Lx_1, Lz_1
-    real (kind=RPRE), dimension(nz,nx) :: f, f_out
-    real (kind=RPRE)                   :: f_XX, f_ZZ
-    integer                            :: ix, iz
-    
-    Lx_1 = Lx * Lx / (dx * dx)
-    Lz_1 = Lz * Lz / (dz * dz)
-    
-    f_out = 0.0
-    f = reshape(vetor, [nz,nx])
-    
-    f_out(1,:)  = f(1,:)
-    f_out(nz,:) = f(nz,:)
-    f_out(:,1)  = f(:,1)
-    f_out(:,nx) = f(:,nx)
-    
-    do ix=2,nx-1
-       do iz=2,nz-1
-           f_XX = f(iz,ix+1) - 2*f(iz,ix) + f(iz,ix-1)
-           f_ZZ = f(iz+1,ix) - 2*f(iz,ix) + f(iz-1,ix)
-           
-           f_out(iz,ix) = f(iz,ix) - Lz_1*f_ZZ - Lx_1*f_XX
+    implicit none
+    integer, intent(in)           :: nz, nx
+    real (kind=RPRE), intent(in)  :: f(nz,nx), dx, dz, Lx, Lz
+    real (kind=RPRE), intent(out) :: Af(nz,nx)
+    real (kind=RPRE) :: ax, az, fzz, fxx
+    integer :: ix, iz
+    ax = (Lx/dx)**2
+    az = (Lz/dz)**2
+    do ix = 1, nx
+       do iz = 1, nz
+          fzz = 0.0_RPRE
+          fxx = 0.0_RPRE
+          if (iz > 1)  fzz = fzz + f(iz-1,ix) - f(iz,ix)
+          if (iz < nz) fzz = fzz + f(iz+1,ix) - f(iz,ix)
+          if (ix > 1)  fxx = fxx + f(iz,ix-1) - f(iz,ix)
+          if (ix < nx) fxx = fxx + f(iz,ix+1) - f(iz,ix)
+          Af(iz,ix) = f(iz,ix) - az*fzz - ax*fxx
        end do
     end do
+end subroutine smooth_A
 
-    Ab = reshape(f_out, [nx*nz])
-
-end subroutine OneMinusWeightedLaplacian2D
-
-subroutine Norm(vetor, n, output) 
+! Solve A y = b by conjugate gradients (A is SPD).
+subroutine smooth_Ainv(b, nz, nx, dx, dz, Lx, Lz, y)
     use definitions
-
-    integer, intent(in)           :: n
-    real (kind=RPRE), intent(in)  :: vetor(n)
-    real (kind=RPRE), intent(out) :: output
-    
-    real (kind=RPRE)  :: sqrt
-    real (kind=RPRE)  :: Dot_result
-    
-    call Dot(vetor, vetor, n, Dot_result)
-    output = sqrt(Dot_result)
-
-end subroutine Norm
-
-subroutine Dot(vetor1, vetor2, n, output)
-    use definitions
-    
-    integer, intent(in)           :: n
-    real (kind=RPRE), intent(in)  :: vetor1(n), vetor2(n)
-    real (kind=RPRE), intent(out) :: output
-    integer                       :: i
-    
-    output = 0.0
-    
-    do i = 1, n
-        output = output + vetor1(i) * vetor2(i)
+    implicit none
+    integer, intent(in)           :: nz, nx
+    real (kind=RPRE), intent(in)  :: b(nz,nx), dx, dz, Lx, Lz
+    real (kind=RPRE), intent(out) :: y(nz,nx)
+    real (kind=RPRE), dimension(nz,nx) :: r, p, Ap
+    real (kind=RPRE) :: rr, rr_new, alpha, bnorm
+    integer :: it
+    y = b
+    call smooth_A(y, nz, nx, dx, dz, Lx, Lz, Ap)
+    r = b - Ap
+    p = r
+    rr = sum(r*r)
+    bnorm = sqrt(sum(b*b))
+    if (bnorm == 0.0_RPRE) return
+    do it = 1, nz*nx
+       if (sqrt(rr) <= 1.0e-13_RPRE*bnorm) exit
+       call smooth_A(p, nz, nx, dx, dz, Lx, Lz, Ap)
+       alpha = rr/sum(p*Ap)
+       y = y + alpha*p
+       r = r - alpha*Ap
+       rr_new = sum(r*r)
+       p = r + (rr_new/rr)*p
+       rr = rr_new
     end do
+end subroutine smooth_Ainv
 
-end subroutine Dot
+! S f = A^-1 A^-1 f
+subroutine smooth_S(f, nz, nx, dx, dz, Lx, Lz, Sf)
+    use definitions
+    implicit none
+    integer, intent(in)           :: nz, nx
+    real (kind=RPRE), intent(in)  :: f(nz,nx), dx, dz, Lx, Lz
+    real (kind=RPRE), intent(out) :: Sf(nz,nx)
+    real (kind=RPRE), dimension(nz,nx) :: tmp
+    call smooth_Ainv(f, nz, nx, dx, dz, Lx, Lz, tmp)
+    call smooth_Ainv(tmp, nz, nx, dx, dz, Lx, Lz, Sf)
+end subroutine smooth_S
 
 end module grad_loop_tools

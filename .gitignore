@@ -1,0 +1,10 @@
+module
+src/*.o
+src/*.mod
+tests/test_gradient
+tests/test_smoothing
+examples/synthetic/in_data/
+examples/synthetic/output_data/
+examples/synthetic/run_*/
+examples/synthetic/config.par
+examples/synthetic/*.png

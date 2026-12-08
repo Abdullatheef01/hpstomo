@@ -41,9 +41,9 @@ subroutine interp2d_bsplines(s, rate1, rate2, s_interp, nx, nz, M, N, coeffs)
   call mirrorW2d(coeffs, coeffs_mirror, nx, nz)
 
   do m1=1,M
-    row = (real(m1)-1.0)/real(rate1)
+    row = (real(m1,RPRE)-1.0_RPRE)/real(rate1,RPRE)
     do n1=1,N
-      col = (real(n1)-1.0)/real(rate2)
+      col = (real(n1,RPRE)-1.0_RPRE)/real(rate2,RPRE)
       call interp2d_bsplines_core(coeffs_mirror, row, col, &
                             &s_interp_out, nx, nz)
       s_interp(m1,n1) = s_interp_out
@@ -245,7 +245,7 @@ subroutine directFilter1d(s, cminus, nfil)
 
   allocate(cplus(nfil))
 
-  z1   = -2.0 + sqrt(3.0)
+  z1   = -2.0_RPRE + sqrt(3.0_RPRE)
   sum0 = 0.0
 
   do k=1,nfil
@@ -314,6 +314,51 @@ subroutine mirrorW2d(s, s_mirror, nx, nz)
   s_mirror(M-1,N-1) = s(nz-1,nx-1)
 
 end subroutine mirrorW2d
+
+! folded_basis: B-spline basis functions (and first derivatives) of the
+!               coefficients that influence the position u, along one axis.
+!
+! The velocity is evaluated with mirrored coefficients (mirrorW2d): the ghost
+! node at -dg repeats the coefficient of node 2 (1-based) and the ghost node at
+! n*dg repeats the coefficient of node n-1; the next ghost node is zero. The
+! derivative of the velocity with respect to those coefficients therefore has
+! two contributions (direct node + ghost node). This routine returns the
+! (1-based) coefficient index of each of the four contributing nodes, with the
+! ghost nodes folded onto the coefficient they repeat (an index may appear
+! twice), together with B((u - u_j)/dg) and dB/du. Unused entries have idx = 0.
+!
+! Calling:
+!
+! call folded_basis(u, n, dg, idx, B, dB)
+!
+subroutine folded_basis(u, n, dg, idx, B, dB)
+  use definitions
+  implicit none
+  real (kind=RPRE), intent(in)                :: u, dg
+  integer, intent(in)                         :: n
+  integer, dimension(4), intent(out)          :: idx
+  real (kind=RPRE), dimension(4), intent(out) :: B, dB
+  real (kind=RPRE)                            :: r
+  integer                                     :: j, k, q
+
+  r = u/dg
+  k = floor(r)
+  do q = 1, 4
+    j = k - 2 + q                       ! 0-based node index: k-1, k, k+1, k+2
+    B(q)  = bspline(r - real(j,RPRE))
+    dB(q) = d1bspline(r - real(j,RPRE))/dg
+    if (j >= 0 .and. j <= n-1) then
+      idx(q) = j + 1
+    else if (j == -1) then
+      idx(q) = 2                        ! ghost node repeats coefficient 2
+    else if (j == n) then
+      idx(q) = n - 1                    ! ghost node repeats coefficient n-1
+    else
+      idx(q) = 0                        ! zero ghost coefficient
+    end if
+  end do
+
+end subroutine folded_basis
 
 ! interp1d_bsplines: Subroutine that performs 1D interpolation with 4th order
 !                    B-Splines in a matrix.
@@ -484,9 +529,9 @@ real(kind=8) function bspline(x)
   abs_x = abs(x)
 
   if ((abs_x>=0.0) .and. (abs_x< 1.0)) then
-    bspline = 2.0/3.0 - abs_x**2 + (abs_x**3)/2.0
+    bspline = 2.0_RPRE/3.0_RPRE - abs_x**2 + (abs_x**3)/2.0_RPRE
   else if ((abs_x>=1.0) .and. (abs_x< 2.0)) then
-    bspline = ((2.0-abs_x)**3)/6.0
+    bspline = ((2.0_RPRE-abs_x)**3)/6.0_RPRE
   else if (abs_x >=2.0) then
     bspline = 0.0
   endif

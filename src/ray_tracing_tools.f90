@@ -18,16 +18,18 @@ subroutine deflim_rt(x0, z0, xLim, zLim, dg1, dg2)
 end subroutine deflim_rt
 
 subroutine deflim_rt_lim(x0, z0, xLim, zLim, dg1, dg2)
+  ! Clamps a ray point to the model box for the velocity evaluation. The clamp is
+  ! continuous (the previous version moved points beyond the far edges one grid
+  ! cell inside, which made the traced rays discontinuous). Positions exactly on
+  ! the far edges are valid for interp2d_bsplines_core.
   use definitions
   implicit none
   real (kind=RPRE), intent(inout)            :: x0, z0
   real (kind=RPRE), intent(in)               :: dg1, dg2
   real (kind=RPRE), dimension(2), intent(in) :: xLim, zLim
 
-  if (x0 <= xLim(1)) x0=xLim(1)
-  if (x0 >= xLim(2)) x0=xLim(2)-dg2
-  if (z0 <= zLim(1)) z0=zLim(1)
-  if (z0 >= zLim(2)) z0=zLim(2)-dg1
+  x0 = min(max(x0, xLim(1)), xLim(2))
+  z0 = min(max(z0, zLim(1)), zLim(2))
 
 end subroutine deflim_rt_lim
 
@@ -74,9 +76,11 @@ subroutine ray_tracer_t(dt,tmax,r0,xLim,zLim,coeffs_mirror,nz,nx,dg1,dg2,rt,tray
   end if
 
   !determine derivatives at tf
+  !(same clamping as in rk2_ray, so that dray is the derivative of the traced ray;
+  ! deflim_rt moved points at or above the surface one grid cell down)
   xt=rt(nt,1);
   zt=rt(nt,2);
-  call deflim_rt(xt, zt, xLim, zLim, dg1, dg2)
+  call deflim_rt_lim(xt, zt, xLim, zLim, dg1, dg2)
 
   call defvel(coeffs_mirror,nx,nz,xt,zt,dg1,dg2, v,vx,vz,vxx,vzz,vxz)
   dray(1) = (v**2)*rt(nt,3)
@@ -132,7 +136,7 @@ subroutine adstate_solver_t(dt,tf,rf,lambdaf,xLim,zLim,coeffs_mirror,nz,nx,dg1,d
   !determine v0
   xt=rt(nt,1);
   zt=rt(nt,2);
-  call deflim_rt(xt, zt, xLim, zLim, dg1, dg2)
+  call deflim_rt_lim(xt, zt, xLim, zLim, dg1, dg2)
 
   call defvel(coeffs_mirror,nx,nz,xt,zt,dg1,dg2, v,vx,vz,vxx,vzz,vxz)
   v0 = v
@@ -194,7 +198,7 @@ subroutine rk2_adjoint(rtold, nt, xLim, zLim, coeffs_mirror, nx, nz, dg1, dg2, d
   real (kind=RPRE)  :: xt, zt
   real (kind=RPRE)  :: v, vx, vz, vxx, vzz, vxz
   real (kind=RPRE)  :: x, z, px, pz
-  real (kind=RPRE)  :: lambda1, lambda2, lambda3, lambda4
+  real (kind=RPRE)  :: lambda1, lambda2, lambda3, lambda4, fx, fz
   real (kind=RPRE), dimension(8) :: k1, k2, rk
 
   !k1
@@ -203,17 +207,23 @@ subroutine rk2_adjoint(rtold, nt, xLim, zLim, coeffs_mirror, nx, nz, dg1, dg2, d
   call deflim_rt_lim(xt, zt, xLim, zLim, dg1, dg2)
 
   call defvel(coeffs_mirror,nx,nz,xt,zt,dg1,dg2, v,vx,vz,vxx,vzz,vxz)
+  ! outside the box the velocity is evaluated at the clamped point, so the
+  ! right-hand side does not depend on the clamped coordinate
+  fx = 1.0_RPRE
+  fz = 1.0_RPRE
+  if (xt /= rtold(1)) fx = 0.0_RPRE
+  if (zt /= rtold(2)) fz = 0.0_RPRE
 
   x  = (v**2)*rtold(3)
   z  = (v**2)*rtold(4)
   px = -(1.0/v)*vx
   pz = -(1.0/v)*vz
-  lambda1 = -rtold(5)*rtold(3)*2.0*v*vx -rtold(6)*rtold(4)*2.0*v*vx&
+  lambda1 = fx*( -rtold(5)*rtold(3)*2.0*v*vx -rtold(6)*rtold(4)*2.0*v*vx&
             &+rtold(7)*( (1.0/v)*vxx - (1.0/(v**2))*vx*vx )&
-            &+rtold(8)*( (1.0/v)*vxz - (1.0/(v**2))*vx*vz )
-  lambda2 = -rtold(5)*rtold(3)*2.0*v*vz -rtold(6)*rtold(4)*2.0*v*vz&
+            &+rtold(8)*( (1.0/v)*vxz - (1.0/(v**2))*vx*vz ) )
+  lambda2 = fz*( -rtold(5)*rtold(3)*2.0*v*vz -rtold(6)*rtold(4)*2.0*v*vz&
             &+rtold(7)*( (1.0/v)*vxz - (1.0/(v**2))*vx*vz )&
-            &+rtold(8)*( (1.0/v)*vzz - (1.0/(v**2))*vz*vz )
+            &+rtold(8)*( (1.0/v)*vzz - (1.0/(v**2))*vz*vz ) )
   lambda3 = -rtold(5)*(v**2)
   lambda4 = -rtold(6)*(v**2)
 
@@ -234,17 +244,23 @@ subroutine rk2_adjoint(rtold, nt, xLim, zLim, coeffs_mirror, nx, nz, dg1, dg2, d
   call deflim_rt_lim(xt, zt, xLim, zLim, dg1, dg2)
 
   call defvel(coeffs_mirror,nx,nz,xt,zt,dg1,dg2, v,vx,vz,vxx,vzz,vxz)
+  ! outside the box the velocity is evaluated at the clamped point, so the
+  ! right-hand side does not depend on the clamped coordinate
+  fx = 1.0_RPRE
+  fz = 1.0_RPRE
+  if (xt /= rk(1)) fx = 0.0_RPRE
+  if (zt /= rk(2)) fz = 0.0_RPRE
 
   x  = (v**2)*rk(3)
   z  = (v**2)*rk(4)
   px = -(1.0/v)*vx
   pz = -(1.0/v)*vz
-  lambda1 = -rk(5)*rk(3)*2.0*v*vx -rk(6)*rk(4)*2.0*v*vx&
+  lambda1 = fx*( -rk(5)*rk(3)*2.0*v*vx -rk(6)*rk(4)*2.0*v*vx&
             &+rk(7)*( (1.0/v)*vxx - (1.0/(v**2))*vx*vx )&
-            &+rk(8)*( (1.0/v)*vxz - (1.0/(v**2))*vx*vz )
-  lambda2 = -rk(5)*rk(3)*2.0*v*vz -rk(6)*rk(4)*2.0*v*vz&
+            &+rk(8)*( (1.0/v)*vxz - (1.0/(v**2))*vx*vz ) )
+  lambda2 = fz*( -rk(5)*rk(3)*2.0*v*vz -rk(6)*rk(4)*2.0*v*vz&
             &+rk(7)*( (1.0/v)*vxz - (1.0/(v**2))*vx*vz )&
-            &+rk(8)*( (1.0/v)*vzz - (1.0/(v**2))*vz*vz )
+            &+rk(8)*( (1.0/v)*vzz - (1.0/(v**2))*vz*vz ) )
   lambda3 = -rk(5)*(v**2)
   lambda4 = -rk(6)*(v**2)
 

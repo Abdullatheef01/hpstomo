@@ -124,12 +124,12 @@ l(6*npicks+1:nmodel) = v_low
 u(6*npicks+1:nmodel) = v_high
 
 ! Lower and upper bounds
+! (nbd of the velocity coefficients was never set, so L-BFGS-B read
+!  uninitialised values for them)
 if (flag_bounded == 1) then
-     nbd(1:6*npicks)=2 !lower and upper
-     !nbd(1:6*npicks)=1 !only lower
-     !nbd(1:6*npicks)=3 !only upper
+     nbd(1:n)=2 !lower and upper, ray parameters and velocity coefficients
 else
-     nbd(1:6*npicks)=0 !unbounded
+     nbd(1:n)=0 !unbounded
 end if
 
 ! Control flags
@@ -140,7 +140,15 @@ Lx = L_x*dg2
 Lz = L_z*dg1
 
 ! Input data
-x = (/ [m0_vec], [coeffs_v_in] /)
+! With flag_smooth_grad = 1 the velocity part of x is u, and the
+! coefficients are w = w0 + S (u - w0) (S from smooth_S in grad_loop_tools),
+! so the start point u0 = w0 gives exactly the initial model.
+if (flag_smooth_grad == 0 .or. flag_smooth_grad == 1) then
+     x = (/ [m0_vec], [coeffs_v_in] /)
+else
+     if (rank == 0) print *, ' *****   ERROR: flag_smooth_grad must be 0 or 1   *****'
+     call mpi_abort(MPI_COMM_WORLD, 1, mpierr)
+end if
 g = 0.0
 
 ! calculate number of elements and indexes to be used in a call for mpi_allgatherv.
@@ -197,13 +205,9 @@ do while(task(1:2).eq.'FG'.or.task.eq.'NEW_X'.or. task.eq.'START')
      call mpi_bcast(x, n, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
      call mpi_bcast(f, 1, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
      call mpi_bcast(g, n, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(wa, 2*m*n + 5*n + 11*m*m + 8*m, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(iwa, 3*n, MPI_INTEGER, 0, MPI_COMM_WORLD, mpierr)
+     ! only rank 0 runs L-BFGS-B, so its work arrays (wa, iwa, csave, lsave,
+     ! isave, dsave) stay there; the other ranks need x and task only
      call mpi_bcast(task, 60, MPI_CHARACTER, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(csave, 60, MPI_CHARACTER, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(lsave, 4, MPI_LOGICAL, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(isave, 44, MPI_INTEGER, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(dsave, 29, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
 
      if (task(1:2) .eq. 'FG') then
           ! Define ray starting points for the model parameter variables
@@ -211,6 +215,10 @@ do while(task(1:2).eq.'FG'.or.task.eq.'NEW_X'.or. task.eq.'START')
           
           ! B-Spline coefficients used for gradient computation
           coeffs_v = reshape(x(6*npicks+1:nmodel), (/nz,nx/), order=(/1, 2/))
+          if (flag_smooth_grad == 1) then
+               call smooth_S(coeffs_v - coeffs_v_in, nz, nx, dg2, dg1, Lx, Lz, dJdw_smooth)
+               coeffs_v = coeffs_v_in + dJdw_smooth
+          end if
           call mirrorW2d(coeffs_v, coeffs_mirror, nx, nz)
 
           ! Computation of gradient with ray tracing and evaluation of fcost for npicks
@@ -221,17 +229,12 @@ do while(task(1:2).eq.'FG'.or.task.eq.'NEW_X'.or. task.eq.'START')
                                &misfit_data_sum_recvcounts,misfit_data_sum_displs,&
                                &dJdw_recvcounts,dJdw_displs)
 
-          if (flag_smooth_grad==0) then
+          if (flag_smooth_grad == 0) then
                g = (/ [g_vec], [dJdw_aux] /)
-          elseif(flag_smooth_grad==1) then
-               call LaplaceSmoothing2D(dJdw_aux, nx, nz, dg2, dg1, Lx, Lz, dJdw_smooth)
-               g = (/ [g_vec], [dJdw_smooth] /)
           else
-               if (rank == 0) then
-                    print *
-                    print *, ' *****   ERROR: flag_smooth_grad must be 0 or 1   *****'
-                    !STOP
-               end if
+               ! chain rule: dJ/du = S^T dJ/dw = S dJ/dw
+               call smooth_S(dJdw_aux, nz, nx, dg2, dg1, Lx, Lz, dJdw_smooth)
+               g = (/ [g_vec], [dJdw_smooth] /)
           end if
           f = fcost_aux
 
@@ -285,6 +288,15 @@ do while(task(1:2).eq.'FG'.or.task.eq.'NEW_X'.or. task.eq.'START')
      endif
 end do
 
+! final model: the last point accepted by L-BFGS-B (x), not the last point
+! evaluated, which can be a rejected trial point of the line search
+m_vec    = reshape(x(1:6*npicks), (/6,npicks/), order=(/1, 2/))
+coeffs_v = reshape(x(6*npicks+1:nmodel), (/nz,nx/), order=(/1, 2/))
+if (flag_smooth_grad == 1) then
+     call smooth_S(coeffs_v - coeffs_v_in, nz, nx, dg2, dg1, Lx, Lz, dJdw_smooth)
+     coeffs_v = coeffs_v_in + dJdw_smooth
+end if
+
 if (rank == 0) then
 	close(8000)
 	close(8001)
@@ -305,8 +317,8 @@ if (rank == 0) then
 	close(8005)
 end if
 
-coeffs_v_out = reshape(x(6*npicks+1:nmodel), (/nz,nx/), order=(/1, 2/))
-m_out = x
+coeffs_v_out = coeffs_v
+m_out = (/ [m_vec], [coeffs_v] /)
 g_out = g
 niter_out = ii
 
@@ -501,13 +513,9 @@ do while(task(1:2).eq.'FG'.or.task.eq.'NEW_X'.or. &
      call mpi_bcast(x, n, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
      call mpi_bcast(f, 1, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
      call mpi_bcast(g, n, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(wa, 2*m*n + 5*n + 11*m*m + 8*m, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(iwa, 3*n, MPI_INTEGER, 0, MPI_COMM_WORLD, mpierr)
+     ! only rank 0 runs L-BFGS-B, so its work arrays (wa, iwa, csave, lsave,
+     ! isave, dsave) stay there; the other ranks need x and task only
      call mpi_bcast(task, 60, MPI_CHARACTER, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(csave, 60, MPI_CHARACTER, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(lsave, 4, MPI_LOGICAL, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(isave, 44, MPI_INTEGER, 0, MPI_COMM_WORLD, mpierr)
-     call mpi_bcast(dsave, 29, MPI_REAL8, 0, MPI_COMM_WORLD, mpierr)
      
      ! Flag for the misfit and gradient computation
      if (task(1:2) .eq. 'FG') then
@@ -587,12 +595,9 @@ real (kind=RPRE), dimension(9,npicks), intent(in)  :: data_pick
 real (kind=RPRE), dimension(6,npicks), intent(out) :: m0_vec
 ! Working variables
 real (kind=RPRE), dimension(:), allocatable   :: theta_s_vec, theta_r_vec
-real (kind=RPRE), dimension(:), allocatable   :: angle_s_vec, angle_r_vec
 
 allocate(theta_s_vec(npicks))
 allocate(theta_r_vec(npicks))
-allocate(angle_s_vec(npicks))
-allocate(angle_r_vec(npicks))
 
 ! Vector with x0
 m0_vec(1,:) = 0.5*(data_pick(1,:) + data_pick(3,:))
@@ -600,15 +605,16 @@ m0_vec(1,:) = 0.5*(data_pick(1,:) + data_pick(3,:))
 ! Vector with z0
 m0_vec(2,:) = 0.5*v0*data_pick(9,:)
 
-! Vector with theta0_s
-theta_s_vec  = -asin( ( data_pick(5,:) )*v0 )
-angle_s_vec  = 180/pi*theta_s_vec
-m0_vec(3,:) = pi*(180+angle_s_vec)/180
-
-! Vector with theta0_r
-theta_r_vec  = asin( ( data_pick(7,:) )*v0 )
-angle_r_vec  = 180/pi*theta_r_vec
-m0_vec(4,:) = pi*(180+angle_r_vec)/180
+! Vector with theta0_s and theta0_r.
+! The ray leaving the scatterer has px = sin(theta0)/v0, and the misfit
+! compares it directly with the picked px (data rows 5 and 7), so
+! theta0 = pi - asin(px*v0) for both rays. (The receiver angle used to be
+! pi + asin(px_r*v0), which gives the ray the opposite px.)
+! px*v0 is clamped to [-0.99, 0.99]: with |px*v0| >= 1, asin returned NaN.
+theta_s_vec = max(-0.99_RPRE, min(0.99_RPRE, data_pick(5,:)*v0))
+theta_r_vec = max(-0.99_RPRE, min(0.99_RPRE, data_pick(7,:)*v0))
+m0_vec(3,:) = pi - asin(theta_s_vec)
+m0_vec(4,:) = pi - asin(theta_r_vec)
 
 ! Vector with ts
 m0_vec(5,:) = 0.5*data_pick(9,:)
@@ -618,8 +624,6 @@ m0_vec(6,:) = 0.5*data_pick(9,:)
 
 deallocate(theta_s_vec)
 deallocate(theta_r_vec)
-deallocate(angle_s_vec)
-deallocate(angle_r_vec)
 
 end subroutine constant_vel_m0
 

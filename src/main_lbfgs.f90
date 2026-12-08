@@ -74,9 +74,9 @@ call file_command_arguments(vel_infile, picksfile_r, modelfile_r,&
                             &t_down, t_up, theta_down, theta_up)
 
 c1 = 1.0/(sigmaX*sigmaX)
-c2 = 1.0/(sigmaX*sigmaZ)
+c2 = 1.0/(sigmaZ*sigmaZ)   ! was 1/(sigmaX*sigmaZ)
 c3 = 1.0/(sigmaX*sigmaX)
-c4 = 1.0/(sigmaX*sigmaZ)
+c4 = 1.0/(sigmaZ*sigmaZ)   ! was 1/(sigmaX*sigmaZ)
 c5 = 1.0/(sigmaPx*sigmaPx)
 c6 = 1.0/(sigmaPz*sigmaPz)
 c7 = 1.0/(sigmaPx*sigmaPx)

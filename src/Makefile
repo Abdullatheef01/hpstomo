@@ -57,11 +57,22 @@ all: $(OBJECTS) $(LBFGSB) $(MAIN)
 %.o: %.F
 	$(FC) $(FCFLAGS) -c $<
 
+# Gradient check (adjoint state vs finite differences, see tests/test_gradient.f90)
+# and smoothing-operator check (tests/test_smoothing.f90)
+TESTOBJ = definitions.o checkio_tools.o bsplines_interp_tools.o ray_tracing_tools.o derivatives_tools.o grad_loop_tools.o
+test: $(TESTOBJ)
+	$(FC) $(FCFLAGS) -I. ../tests/test_gradient.f90 $(TESTOBJ) -o ../tests/test_gradient
+	OMP_NUM_THREADS=1 mpirun -np 1 ../tests/test_gradient 0 0
+	OMP_NUM_THREADS=1 mpirun -np 1 ../tests/test_gradient 2 1
+	OMP_NUM_THREADS=1 mpirun -np 1 ../tests/test_gradient 1 1
+	$(FC) $(FCFLAGS) -I. ../tests/test_smoothing.f90 $(TESTOBJ) -o ../tests/test_smoothing
+	OMP_NUM_THREADS=1 mpirun -np 1 ../tests/test_smoothing
+
 # Utility targets
-.PHONY: clean veryclean
+.PHONY: clean veryclean test
 
 clean:
 	rm -f *.o *.mod *.MOD *.15
 
 veryclean: clean
-	rm -f *~ $(PROGRAM)
+	rm -f *~ ../$(PROGRAM) ../tests/test_gradient ../tests/test_smoothing
