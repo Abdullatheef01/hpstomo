@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Continuous integration (GitHub Actions): build and `make test` on every push
+  and pull request.
+- `CONTRIBUTING.md`.
+
+### Changed
+
+- `tests/test_gradient.f90` and `tests/test_smoothing.f90` exit with a non-zero
+  status when they fail, so that `make test` and the CI report the failure.
+
 ## 2.0.0 (2026-12-08)
 
 All changes were verified with `tests/test_gradient.f90` (adjoint-state gradient

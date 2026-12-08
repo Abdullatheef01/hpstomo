@@ -59,5 +59,6 @@ if (ok) then
   print *, ' RESULT: PASS'
 else
   print *, ' RESULT: FAIL'
+  error stop 1   ! non-zero exit status, so that make test / CI fail
 end if
 end program test_smoothing

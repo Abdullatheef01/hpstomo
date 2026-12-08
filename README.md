@@ -1,6 +1,6 @@
 # hpstomo
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24977036.svg)](https://doi.org/10.5281/zenodo.24977036)
+[![CI](https://github.com/ttlbarros/hpstomo/actions/workflows/ci.yml/badge.svg)](https://github.com/ttlbarros/hpstomo/actions/workflows/ci.yml) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24977036.svg)](https://doi.org/10.5281/zenodo.24977036)
 
 ## Table of contents
 1. [Overview](#overview)
@@ -287,6 +287,8 @@ It then compiles and runs `tests/test_smoothing.f90`, which checks the smoothing
 chain-rule gradient against finite differences.
 
 See [CHANGELOG.md](./CHANGELOG.md) for the list of corrections.
+
+The tests run automatically on every push and pull request (GitHub Actions, see `.github/workflows/ci.yml`). To report a problem or contribute, see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 <div id='cite'/>
 

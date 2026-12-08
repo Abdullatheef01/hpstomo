@@ -25,7 +25,7 @@ real(RPRE) :: xLim(2), zLim(2), C(9), d_pick(9,nev), m_true(6,nev), m(6,nev), g_
 real(RPRE) :: misfit(9), d_calc(9), x, z, mp(6,nev)
 integer :: cnt(1), dsp(1), c9(1), d9(1), cw(1), dw(1), c6(1), d6(1)
 character(len=CLEN) :: outdir, arg
-logical :: boundary, verbose
+logical :: boundary, verbose, passed
 
 call mpi_init(mpierr)
 verbose = .false.
@@ -110,12 +110,14 @@ print '(a,es10.3)', '  event parameters, max relative error           : ', err_r
 print '(a,es10.3)', '  velocity coefficients, interior (rel. max|g|)  : ', err_i
 print '(a,es10.3)', '  velocity coefficients, boundary (rel. max|g|)  : ', err_b
 ! tolerances for dt = 1 ms (the errors decrease as dt^2)
-if (err_ray < 5.0e-3_RPRE .and. max(err_i, err_b) < 1.0e-3_RPRE) then
+passed = (err_ray < 5.0e-3_RPRE .and. max(err_i, err_b) < 1.0e-3_RPRE)
+if (passed) then
   print *, ' RESULT: PASS'
 else
   print *, ' RESULT: FAIL'
 end if
 call mpi_finalize(mpierr)
+if (.not. passed) error stop 1   ! non-zero exit status, so that make test / CI fail
 
 contains
 
