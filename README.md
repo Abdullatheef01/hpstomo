@@ -23,11 +23,6 @@ More information regarding theorectical aspects of stereotomography can be found
 - T. Barros, R. Lopes, H. Chauris, Towards a more robust input for
 stereotomography, Geophysical Prospecting 70 (3) (2022) 502–524. DOI: https://doi.org/10.1111/1365-2478.13181
 - Massive parallelization and scalability analysis of seismic stereotomography based on MPI+OpenMP hybrid programming model. Available on https://doi.org/10.21203/rs.3.rs-4688254/v1
-<!--  - T. Barros, R. Lopes, H. Chauris, Deriving stereotomography gradient: a step-by-step approach using ray-tracing and the adjoint-state method -->
-
-<!-- Specifically, a more detailed description of *hpstomo* implementation can be found in:
-
- - T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available on https://www.to-be-defined -->
 
 In summary, to run *hpstomo* the user must provide three input files in binary format: 
 
@@ -152,7 +147,6 @@ Note 2: Running the stereotomography in the unbounded mode may lead to unrealist
 
 32. `v0`: Velocity value, in kilometers per second, used to form the constant velocity model employed in the internal evaluation of the initial scatterer values. This parameter is only used when `flag_eqmodel=1`. Type: real. Default value: 1.5.
 
-
 33. `flag_smooth_grad`: Flag used to select a smooth parametrisation of the B-Splines velocity coefficients in the joint inversion, based on the Bessel smoothing filter [[5](#trinh2017bessel)]. With `flag_smooth_grad=1` the optimised variables are u, the coefficients are `w = w0 + S (u - w0)` (`w0`: initial coefficients, `S`: two passes of the Bessel filter), and the gradient passed to L-BFGS-B is `S dJ/dw`, which is the exact gradient with respect to u. The velocity bounds apply to u. `flag_smooth_grad=0` optimises the coefficients directly. Type: integer. Default value: 0.
 
 34. `L_z`: Length of the Bessel smooth filter in terms of multiples of the B-Splines spacing in the $z$ dimension, *i.e.*, multiples of `dg1`. Only applicable if  `flag_smooth_grad=1`. Type: integer. Default value: 2.
@@ -219,7 +213,6 @@ outdata_dir output_data
 
 *hpstomo* creates several folders and files in the directory where its binary is run. These files and folders mostly contain information regarding the final results of *hpstomo*, but there are also intermediate files from each iteration of the localization and joint inversion stages that are useful for debugging the tomography process. Depending on the input parameter `flag_debug_files`, the user can configure whether *hpstomo* must save complete information for debugging or only the main results. If `flag_debug_files = 1`, a complete collection of files is saved for debugging. If `flag_debug_files = 0`, only the main results of hpstomo are saved, in a smaller collection of files. It is recommended to always run hpstomo with `flag_debug_files = 0` since the amount of debugging files is considerably high and using these files for debugging is a challenging task.
 
-
 Regardless of whether `flag_debug_files = 1` or `flag_debug_files = 0`, the following files are always created in the folder specified by the input parameter `outdata_dir`:
 
 - `config.log`: A text file containing the input configuration parameters.
@@ -254,15 +247,12 @@ The following folders are created regardless of whether `flag_debug_files = 1` o
 
 ## 6. Example
 
-<!-- We provide the data necessary to reproduce the example illustrated in the article:
-- T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available at: https://www.to-be-defined -->
-
 We provide the data necessary to run an example of stereotomography. These data are available at:
-- Barros, Tiago (2026), “Dataset for running hpstomo ”, Mendeley Data, V2, [doi: 10.17632/b36m3sfrzj.2](https://data.mendeley.com/datasets/b36m3sfrzj/2)
+- Barros, Tiago (2026), “Dataset for running hpstomo ”, Mendeley Data, V3, [doi: 10.17632/b36m3sfrzj.3](https://data.mendeley.com/datasets/b36m3sfrzj/3)
 
 The dataset contains both the input and output data needed to run *hpstomo* and validate the results. Additionally, it includes a configuration script to run *hpstomo*, and a `Python` script used to plot the data. More information can be found in the README file included in the dataset.
 
-Note that the configuration parameters might be changed since the dataset was published. We recomend to use the parameters file illustrated as example in `section 4`.
+Version 3 of the dataset was computed with the current version of the code (see [CHANGELOG.md](./CHANGELOG.md)). Results obtained with the earlier versions of the dataset (V1 and V2) correspond to the code before these corrections.
 
 ### Synthetic example
 
@@ -302,10 +292,6 @@ See [CHANGELOG.md](./CHANGELOG.md) for the list of corrections.
 Copyright (c) 2024 Universidade Federal do Rio Grande do Norte (UFRN), Natal.
 
 *hpstomo* software is freely available under the MIT license. See the [LICENSE](./LICENSE) file for more information. For the license acknowledgements of 3rd-party dependencies, refer to the [ACKNOWLEDGEMENTS](./ACKNOWLEDGEMENTS) file.
-
-<!-- We expect that all publications describing  work using this software, or all commercial products using it, quote the article:
-
-- T. Barros, L. Freire, R. Lopes, H. Chauris, hpstomo: A high-performance software for stereotomography. Available on https://www.to-be-defined -->
 
 <div id='refs'/>
 
