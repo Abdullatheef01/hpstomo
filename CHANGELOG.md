@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (December 2026)
+## 2.0.0 (2026-12-08)
 
 All changes were verified with `tests/test_gradient.f90` (adjoint-state gradient
 vs. central finite differences for every event parameter and every velocity
@@ -103,3 +103,12 @@ coefficient, with and without regularisation) and with the synthetic example in
 - `tests/test_gradient.f90`, `tests/test_smoothing.f90` and `make test`.
 - `examples/synthetic`: synthetic dataset generator (from the stomo-adjoint
   Python code), configuration and plotting script.
+- `CITATION.cff`.
+- Example dataset updated to version 3 (Mendeley Data, doi:10.17632/b36m3sfrzj.3),
+  computed with this version; the regularisation weight of the example was
+  changed from 0.01 to 0.25 to compensate for the previous per-pick summation of
+  the regularisation gradient.
+
+## 1.0.0 (2024-06)
+
+Initial version of the hpstomo source code.
