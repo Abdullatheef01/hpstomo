@@ -1,5 +1,7 @@
 # hpstomo
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24977036.svg)](https://doi.org/10.5281/zenodo.24977036)
+
 ## Table of contents
 1. [Overview](#overview)
 2. [Compilation](#comp)
@@ -7,8 +9,9 @@
 4. [Parameter configuration](#config)
 5. [Outputs](#outputs)
 6. [Example](#example)
-7. [License](#lic)
-8. [References](#refs) 
+7. [Citation](#cite)
+8. [License](#lic)
+9. [References](#refs) 
 
 <div id='overview'/>
 
@@ -285,9 +288,28 @@ chain-rule gradient against finite differences.
 
 See [CHANGELOG.md](./CHANGELOG.md) for the list of corrections.
 
+<div id='cite'/>
+
+## 7. Citation
+
+If you use *hpstomo*, please cite the archived software:
+
+```bibtex
+@software{barros_hpstomo,
+  author    = {Barros, Tiago and Freire, Lucas Morais},
+  title     = {hpstomo: high-performance stereotomography with MPI and OpenMP},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24977036},
+  url       = {https://doi.org/10.5281/zenodo.24977036}
+}
+```
+
+This DOI always resolves to the latest version; each release also has its own DOI on Zenodo (v2.0.0: [10.5281/zenodo.24977038](https://doi.org/10.5281/zenodo.24977038)).
+
 <div id='lic'/>
 
-## 7. License
+## 8. License
 
 Copyright (c) 2024 Universidade Federal do Rio Grande do Norte (UFRN), Natal.
 
@@ -295,7 +317,7 @@ Copyright (c) 2024 Universidade Federal do Rio Grande do Norte (UFRN), Natal.
 
 <div id='refs'/>
 
-## 8. References
+## 9. References
 
 <div id='billette2003practical'/> [1] F. Billette, S. L. Begat, P. Podvin, G. Lambaré, Practical aspects and applications of 2D stereotomography, Geophysics 68 (3) (2003) 1008–1021.  
 
