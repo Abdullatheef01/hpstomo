@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "hpstomo: high-performance stereotomography with MPI and OpenMP"
+type: software
+authors:
+  - family-names: Barros
+    given-names: Tiago
+    orcid: "https://orcid.org/0000-0001-9665-2238"
+    affiliation: "Universidade Federal do Rio Grande do Norte"
+    email: tbarros@dca.ufrn.br
+version: v2.0.0
+date-released: 2026-12-08
+repository-code: "https://github.com/ttlbarros/hpstomo"
+license: MIT
+abstract: >-
+  Fortran (MPI + OpenMP) implementation of ray-based stereotomography for
+  estimating 2D acoustic velocity macro-models from locally coherent reflection
+  events (traveltimes and slopes), in three stages: initial scatterer model,
+  localisation of the scatterers, and joint inversion of scatterers and
+  B-spline velocity coefficients with L-BFGS-B, using the adjoint-state
+  gradient, with Tikhonov or total-variation regularisation.
+keywords:
+  - stereotomography
+  - slope tomography
+  - adjoint-state method
+  - velocity model building
+  - MPI
+  - OpenMP
+  - high-performance computing
